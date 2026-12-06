@@ -4,6 +4,7 @@ terminal sea un cliente más — igual que la PWA — en vez de dueña del
 AgentLoop. Solo se usa para workspaces LOCALES: sobre SSH (--host / /remote)
 el REPL sigue ejecutando el AgentLoop en el propio proceso, sin pasar por acá."""
 import json
+import os
 import subprocess
 import sys
 import time
@@ -37,10 +38,17 @@ def ensure_daemon(port: int = 8000) -> tuple[str, str]:
         return base_url, token
 
     _LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with open(_LOG_FILE, "a") as log:
+    # Forzar stdio UTF-8 en el daemon. En Windows, cuando stdout/stderr se
+    # redirigen a un archivo, el hijo hereda el codepage ANSI del sistema
+    # (p. ej. cp1252). run_serve imprime emojis al arrancar (🚀, 📱, …) y con
+    # cp1252 eso lanza UnicodeEncodeError, matando el proceso antes de que
+    # abra el puerto.
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    with open(_LOG_FILE, "a", encoding="utf-8") as log:
         subprocess.Popen(
             [sys.executable, "-m", "deep", "serve", "--port", str(port)],
-            stdout=log, stderr=log, cwd=str(_REPO_ROOT), start_new_session=True,
+            stdout=log, stderr=log, cwd=str(_REPO_ROOT), env=env,
+            start_new_session=True,
         )
 
     deadline = time.time() + _START_TIMEOUT

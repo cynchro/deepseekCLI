@@ -123,6 +123,15 @@ y el proyecto adhiere a [Versionado Semántico](https://semver.org/lang/es/).
   round-trip real: el celular pregunta permiso igual que la terminal, ya no hace falta una política
   fija de shell bloqueado.
 
+### Fixed
+- **El daemon local no arrancaba en Windows con codepage ANSI** (`cli/daemon_client.py`):
+  el daemon se lanzaba con stdout/stderr redirigidos a `serve.log` sin fijar codificación, así
+  que en Windows el hijo heredaba el codepage ANSI (`cp1252`) y `run_serve` moría con
+  `UnicodeEncodeError` al imprimir los emojis de arranque (`🚀`) — antes de abrir el puerto. El
+  REPL reportaba "No se pudo levantar el daemon local". Ahora el daemon se lanza con
+  `PYTHONIOENCODING=utf-8` y el log se abre en UTF-8. Test de regresión en
+  `tests/test_daemon_client.py`.
+
 ## [0.10.0] - 2026-07-23
 
 ### Added
