@@ -2,6 +2,7 @@
 (sin abrir sockets reales) y ensure_daemon() con subprocess/requests
 mockeados (sin lanzar procesos ni pegarle a la red real)."""
 import json
+import os
 import queue
 import sys
 
@@ -308,6 +309,34 @@ def test_ensure_daemon_spawns_deep_serve_and_polls_until_alive(monkeypatch, tmp_
     assert cmd[:3] == [sys.executable, "-m", "deep"]
     assert "serve" in cmd
     assert popen_calls[0][1]["start_new_session"] is True
+
+
+def test_ensure_daemon_forces_utf8_stdio_for_child(monkeypatch, tmp_path):
+    """El daemon imprime emojis al arrancar. En Windows, con stdout redirigido
+    a un archivo, el hijo hereda el codepage ANSI (cp1252) y muere con
+    UnicodeEncodeError. Hay que lanzarlo con PYTHONIOENCODING=utf-8."""
+    monkeypatch.setattr(daemon_client, "ensure_daemon_token", lambda: "tok")
+    monkeypatch.setattr(daemon_client, "_LOG_FILE", tmp_path / "serve.log")
+    monkeypatch.setattr(daemon_client.time, "sleep", lambda s: None)
+
+    calls = {"n": 0}
+
+    def fake_is_alive(url, token):
+        calls["n"] += 1
+        return calls["n"] > 1
+
+    monkeypatch.setattr(daemon_client, "_is_alive", fake_is_alive)
+    popen_calls = []
+    monkeypatch.setattr(daemon_client.subprocess, "Popen",
+                        lambda *a, **k: popen_calls.append((a, k)))
+
+    daemon_client.ensure_daemon(port=9999)
+
+    assert len(popen_calls) == 1
+    child_env = popen_calls[0][1]["env"]
+    assert child_env.get("PYTHONIOENCODING") == "utf-8"
+    # conserva el entorno del proceso padre
+    assert set(os.environ).issubset(child_env)
 
 
 def test_ensure_daemon_raises_daemon_error_if_never_comes_alive(monkeypatch, tmp_path):
